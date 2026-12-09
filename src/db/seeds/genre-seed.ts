@@ -7,7 +7,6 @@ export const initGenres: SeedGenre[] = [
   { genreId: '7692ec4e-1e11-45a5-8de8-51cf4110cac0', genre: 'Adventure' },
   { genreId: 'cbf829f8-0af9-4579-a180-1261c27147b9', genre: 'Art' },
   { genreId: 'e67741e4-3c9e-4cbf-a992-9d1bd2dd40e8', genre: 'Authobiography' },
-  { genreId: 'f9ce7c68-0cbf-4082-ab0c-3223c29896ee', genre: 'Buisness & Finance' },
   { genreId: 'f3eca9f4-514f-4070-bd70-eb82254b8f60', genre: 'Children`s book' },
   { genreId: '5f5e4d72-3db7-45be-81bc-1c6c547d979b', genre: 'Buisness & Finance' },
   { genreId: '594af400-2749-450f-9f1f-96b83cdb9804', genre: 'Contemporary' },

@@ -11,6 +11,10 @@ const seed = async (): Promise<void> => {
 
   console.info(`Seeding ${initGenres.length} genres...`);
   for (const item of initGenres) {
+    const existingByName = await genreBase.findOne({ where: { genre: item.genre } });
+    if (existingByName && existingByName.genreId !== item.genreId) {
+      await genreBase.delete({ genreId: existingByName.genreId });
+    }
     await genreBase.save(
       genreBase.create({
         genreId: item.genreId,
