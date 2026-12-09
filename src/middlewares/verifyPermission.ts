@@ -1,22 +1,22 @@
 import { Handler } from 'express';
 import generateError from '../utils/generateError';
+import { UserRolesENUM } from '../types/models';
 
-const verifyPermission: Handler = async (req, res, next) => {
-  const user = req.user;
-
+const verifyPermission: Handler = async (req, _res, next) => {
   try {
-    if (user === null) {
-      throw generateError('User has been deleted', 403);
+    const user = req.user;
+
+    if (!user) {
+      throw generateError('Authentication required', 401);
     }
 
-    if (user.role !== 'admin') {
-      throw generateError('Only Admin can remove users', 403);
+    if (user.role !== UserRolesENUM.admin) {
+      throw generateError('Admin permissions required', 403);
     }
 
-    next();
+    return next();
   } catch (e) {
-    console.error('Error verifyPermission middleware');
-    next(e);
+    return next(e);
   }
 };
 

@@ -1,9 +1,12 @@
-import { User } from './db/entity/User';
+import { User } from './db/entities/User';
 
-declare global{
+declare global {
+  // eslint-disable-next-line @typescript-eslint/no-namespace
   namespace Express {
     interface Request {
-      user?: User
+      user?: User;
     }
   }
 }
+
+export {};

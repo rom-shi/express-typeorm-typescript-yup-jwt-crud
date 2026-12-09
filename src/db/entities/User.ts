@@ -5,16 +5,13 @@ import {
   CreateDateColumn,
   UpdateDateColumn,
   OneToMany,
-  AfterLoad,
 } from 'typeorm';
 import Book from './Book';
+import { UserRolesENUM } from '../../types/models';
 
-export enum UserRolesENUM {
-  user = 'user',
-  admin = 'admin',
-}
+export { UserRolesENUM };
 
-@Entity()
+@Entity('users')
 export class User {
   @PrimaryGeneratedColumn()
   id: number;
@@ -25,16 +22,19 @@ export class User {
     default: UserRolesENUM.user,
     nullable: false,
   })
-  role: string;
+  role: UserRolesENUM;
 
   @Column({
     type: 'varchar',
-    nullable: true,
+    length: 100,
+    default: '',
+    nullable: false,
   })
   name: string;
 
   @Column({
     type: 'varchar',
+    length: 120,
     nullable: false,
     unique: true,
   })
@@ -43,30 +43,75 @@ export class User {
   @Column({
     type: 'varchar',
     nullable: false,
+    select: false,
   })
   password: string;
 
   @Column({
     type: 'varchar',
     nullable: true,
+    default: null,
   })
-  photo: string;
+  photo: string | null;
+
+  @Column({
+    type: 'jsonb',
+    default: () => "'[]'::jsonb",
+    nullable: false,
+  })
+  cartBooks: string[];
+
+  @Column({
+    type: 'jsonb',
+    default: () => "'[]'::jsonb",
+    nullable: false,
+  })
+  favoriteBooks: string[];
+
+  @Column({
+    type: 'jsonb',
+    default: () => "'[]'::jsonb",
+    nullable: false,
+  })
+  ratedBooks: string[];
+
+  @Column({
+    type: 'jsonb',
+    default: () => "'{}'::jsonb",
+    nullable: false,
+  })
+  userRatings: Record<string, number>;
+
+  @Column({
+    type: 'jsonb',
+    default: () => "'[]'::jsonb",
+    nullable: false,
+  })
+  myComments: number[];
+
+  @Column({
+    type: 'int',
+    default: 0,
+    nullable: false,
+  })
+  tokenVersion: number;
+
+  @Column({
+    type: 'varchar',
+    nullable: true,
+    default: null,
+    select: false,
+  })
+  refreshTokenHash: string | null;
 
   @OneToMany(() => Book, (book) => book.user)
-    public books: Book[];
+  public books: Book[];
 
-  @Column()
   @CreateDateColumn()
   createdAt: Date;
 
-  @Column()
   @UpdateDateColumn()
   updatedAt: Date;
-
-  @AfterLoad()
-  updateCounters() {
-    this.photo = `http://localhost:5000/static/${this.photo}`;
-  }
 }
 
 export default User;

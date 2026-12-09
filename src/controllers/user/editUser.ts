@@ -1,74 +1,104 @@
 import { Handler, Request } from 'express';
-import CryptoJS from 'crypto-js';
 import { userBase } from '../../db';
-import config from '../../config';
+import { User } from '../../db/entities/User';
+import { issueUserSession } from '../../services/authSession';
 import generateError from '../../utils/generateError';
+import { hashPassword, verifyPassword } from '../../utils/password';
+import { toUserDto } from '../../utils/userMapper';
 
-type ExtendedRequest = Request<unknown, unknown, {
-  role?: string;
+type EditUserBody = {
   name?: string;
   email?: string;
   password?: string;
   newPassword?: string;
-}>
+};
 
-const editUser: Handler = async (req: ExtendedRequest, res, next) => {
+const editUser: Handler = async (
+  req: Request<unknown, unknown, EditUserBody>,
+  res,
+  next,
+) => {
   try {
-    const {
-      role,
-      name,
-      email,
-      password,
-      newPassword
-    } = req.body;
-
-    const getRefreshedUser = await userBase.findOne({ where: { id: req.user.id } });
-    const hashedPassword = getRefreshedUser.password
-    console.log('New PW >> ', newPassword);
-    console.log(req.body);
-    
-    
-
-    if (password){
-      const isPasswordCorrect = await CryptoJS.AES.decrypt(hashedPassword
-        .toString(), config.tokenSecretKey).toString(CryptoJS.enc.Utf8);
-      console.log('asd', isPasswordCorrect);
-    
-      if (isPasswordCorrect !== password) {
-        throw generateError('Wrong password', 403);
-      } 
-
-      const newHeshedPassword = await CryptoJS.AES.encrypt(newPassword, config.tokenSecretKey).toString();
-      
-      await userBase.update(req.user.id, {
-        role,
-        name,
-        email,
-        password: newHeshedPassword,
-      });
-
-      delete getRefreshedUser.password;
-    
-      res.status(200).json({ user: getRefreshedUser });
+    if (!req.user) {
+      throw generateError('Authentication required', 401);
     }
-    
-    await userBase.update(req.user.id, {
-      role,
-      name,
-      email,
-    });
 
-    console.log(getRefreshedUser);
-    delete getRefreshedUser.password;
-    delete getRefreshedUser.createdAt;
-    delete getRefreshedUser.updatedAt;
-    
-    res.status(200).json({ user: getRefreshedUser });
+    const { name, email, password, newPassword } = req.body;
+
+    const currentUser = await userBase
+      .createQueryBuilder('user')
+      .addSelect('user.password')
+      .where('user.id = :id', { id: req.user.id })
+      .getOne();
+
+    if (!currentUser) {
+      throw generateError('User not found', 404);
+    }
+
+    const updates: Partial<User> = {};
+
+    if (name !== undefined) {
+      updates.name = name.trim();
+    }
+
+    if (email !== undefined) {
+      const normalizedEmail = email.trim().toLowerCase();
+      if (normalizedEmail !== currentUser.email.toLowerCase()) {
+        const emailOwner = await userBase
+          .createQueryBuilder('user')
+          .where('LOWER(user.email) = :email', { email: normalizedEmail })
+          .getOne();
+
+        if (emailOwner && emailOwner.id !== currentUser.id) {
+          throw generateError('This email is already in use', 409);
+        }
+        updates.email = normalizedEmail;
+      }
+    }
+
+    const hasOldPassword = Boolean(password && password.length > 0);
+    const hasNewPassword = Boolean(newPassword && newPassword.length > 0);
+
+    if (hasOldPassword !== hasNewPassword) {
+      throw generateError(
+        'Both current password and new password are required to change password',
+        400,
+      );
+    }
+
+    let passwordChanged = false;
+    if (hasOldPassword && hasNewPassword && password && newPassword) {
+      const isPasswordCorrect = await verifyPassword(password, currentUser.password);
+      if (!isPasswordCorrect) {
+        throw generateError('Wrong current password', 400);
+      }
+
+      updates.password = await hashPassword(newPassword);
+      updates.tokenVersion = currentUser.tokenVersion + 1;
+      passwordChanged = true;
+    }
+
+    if (Object.keys(updates).length > 0) {
+      await userBase.update(currentUser.id, updates);
+    }
+
+    const updatedUser = await userBase.findOne({ where: { id: currentUser.id } });
+    if (!updatedUser) {
+      throw generateError('User not found after update', 404);
+    }
+
+    if (passwordChanged) {
+      const sessionPayload = await issueUserSession(res, updatedUser);
+      return res.status(200).json(sessionPayload);
+    }
+
+    return res.status(200).json({ user: toUserDto(updatedUser) });
   } catch (e) {
-    if (!e.text) {
-      e.text = 'Error  editUser service';
+    const err = e as Error & { text?: string };
+    if (!err.text) {
+      err.text = 'Error in editUser service';
     }
-    next(e);
+    return next(err);
   }
 };
 

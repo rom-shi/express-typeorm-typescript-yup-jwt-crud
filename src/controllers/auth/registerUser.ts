@@ -1,49 +1,55 @@
 import { Handler, Request } from 'express';
-import CryptoJS from 'crypto-js';
 import generateError from '../../utils/generateError';
-import { signToken } from '../../utils/token';
+import { hashPassword } from '../../utils/password';
 import { userBase } from '../../db';
-import config from '../../config';
+import { issueUserSession } from '../../services/authSession';
+import { UserRolesENUM } from '../../types/models';
 
-type ExtendedRequest = Request<unknown, unknown, {
+type RegisterBody = {
   email: string;
   password: string;
-}>
+  name?: string;
+};
 
-const registerUser: Handler = async (req: ExtendedRequest, res, next) => {
-  console.log(req.body);
-  
-  const {
-    email,
-    password,
-  } = req.body;
-
+const registerUser: Handler = async (
+  req: Request<unknown, unknown, RegisterBody>,
+  res,
+  next,
+) => {
   try {
-    const existingUser = await userBase.findOne({ where: { email } });
+    const email = req.body.email.trim().toLowerCase();
+    const name = req.body.name?.trim() ?? '';
+    const { password } = req.body;
+
+    const existingUser = await userBase
+      .createQueryBuilder('user')
+      .where('LOWER(user.email) = :email', { email })
+      .getOne();
 
     if (existingUser) {
-      throw generateError('This user already exist', 409);
+      throw generateError('User with this email already exists', 409);
     }
 
-    const hashedPassword = await CryptoJS.AES.encrypt(password, config.tokenSecretKey).toString();
+    const hashedPassword = await hashPassword(password);
 
-    const newUser = await userBase.save({
+    const newUser = await userBase.save(
+      userBase.create({
+        email,
+        name,
+        password: hashedPassword,
+        role: UserRolesENUM.user,
+      }),
+    );
 
-      email,
-      password: hashedPassword,
+    const payload = await issueUserSession(res, newUser);
 
-    });
-
-    const user = {email: newUser.email, id: newUser.id };
-
-    const accessToken = await signToken({ id: newUser.id });
-
-    res.status(200).json({ user, accessToken });
+    return res.status(201).json(payload);
   } catch (e) {
-    if (!e.text) {
-      e.text = 'Error  registerUser service';
+    const err = e as Error & { text?: string };
+    if (!err.text) {
+      err.text = 'Error in registerUser service';
     }
-    next(e);
+    return next(err);
   }
 };
 

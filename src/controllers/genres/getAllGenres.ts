@@ -1,25 +1,37 @@
 import { Handler } from 'express';
-import generateError from '../../utils/generateError';
 import { genreBase } from '../../db';
+import { GenreModel } from '../../types/models';
 
 const getAllGenres: Handler = async (req, res, next) => {
   try {
-    const genres = await genreBase.find();
+    const includeEmpty = req.query.all === 'true';
 
-    console.log('1', genres.length );
+    const rows = await genreBase
+      .createQueryBuilder('genre')
+      .leftJoin('genre.books', 'book')
+      .select('genre.genreId', 'genreId')
+      .addSelect('genre.genre', 'genre')
+      .addSelect('COUNT(book.bookId)', 'countBooks')
+      .groupBy('genre.genreId')
+      .addGroupBy('genre.genre')
+      .orderBy('genre.genre', 'ASC')
+      .getRawMany<{ genreId: string; genre: string; countBooks: string }>();
 
-    if (genres.length == 0) {
-      throw generateError('Empty genres', 404);
-    }
-    console.log('2',genres);
+    const genres: GenreModel[] = rows
+      .map((row) => ({
+        genreId: row.genreId,
+        genre: row.genre,
+        countBooks: Number(row.countBooks) || 0,
+      }))
+      .filter((item) => includeEmpty || (item.countBooks ?? 0) > 0);
 
-
-    res.status(200).json(genres);
+    return res.status(200).json(genres);
   } catch (e) {
-    if (!e.text) {
-      e.text = 'Error  getAllGenres service';
+    const err = e as Error & { text?: string };
+    if (!err.text) {
+      err.text = 'Error in getAllGenres service';
     }
-    next(e);
+    return next(err);
   }
 };
 

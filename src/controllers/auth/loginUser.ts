@@ -1,47 +1,47 @@
 import { Handler, Request } from 'express';
-import CryptoJS from 'crypto-js';
 import generateError from '../../utils/generateError';
-import { signToken } from '../../utils/token';
+import { verifyPassword } from '../../utils/password';
 import { userBase } from '../../db';
-import config from '../../config';
+import { issueUserSession } from '../../services/authSession';
 
-type ExtendedRequest = Request<unknown, unknown, { email: string; password: string }>
+type LoginBody = {
+  email: string;
+  password: string;
+};
 
-const loginUser: Handler = async (req: ExtendedRequest, res, next) => {
-  const { email, password } = req.body;
-  console.log(req.body);
-
+const loginUser: Handler = async (
+  req: Request<unknown, unknown, LoginBody>,
+  res,
+  next,
+) => {
   try {
-    const user = await userBase.findOne({ where: { email } });
+    const email = req.body.email.trim().toLowerCase();
+    const { password } = req.body;
+
+    const user = await userBase
+      .createQueryBuilder('user')
+      .addSelect('user.password')
+      .where('LOWER(user.email) = :email', { email })
+      .getOne();
 
     if (!user) {
-      throw generateError('User not exist', 404);
-    }
-    console.log(password);
-
-    console.log(user.password);
-    
-    const isPasswordCorrect = await CryptoJS.AES
-      .decrypt(user.password.toString(), config.tokenSecretKey).toString(CryptoJS.enc.Utf8);
-    console.log('asd', isPasswordCorrect);
-    
-
-    if (isPasswordCorrect !== password) {
-      throw generateError('Wrong password', 403);
+      throw generateError('Invalid email or password', 401);
     }
 
-    delete user.password;
-    delete user.createdAt;
-    delete user.updatedAt;
+    const isPasswordCorrect = await verifyPassword(password, user.password);
+    if (!isPasswordCorrect) {
+      throw generateError('Invalid email or password', 401);
+    }
 
-    const accessToken = await signToken({ id: user.id });
+    const payload = await issueUserSession(res, user);
 
-    res.status(200).json({ user, accessToken });
+    return res.status(200).json(payload);
   } catch (e) {
-    if (!e.text) {
-      e.text = 'Error loginUser service';
+    const err = e as Error & { text?: string };
+    if (!err.text) {
+      err.text = 'Error in loginUser service';
     }
-    next(e);
+    return next(err);
   }
 };
 

@@ -1,33 +1,56 @@
 import { Handler } from 'express';
+import { AnyObjectSchema, ValidationError } from 'yup';
 
-type errorObj = {
-  message: string,
-  path: string,
-  filed: string,
-}
+type ValidationErrorItem = {
+  message: string;
+  path: string;
+  field: string;
+};
 
-const validate = (schema): Handler => {
+const validate = (schema: AnyObjectSchema): Handler => {
   return async (req, res, next) => {
     try {
-      
-      await schema.validate({
-        body: req.body,
-        query: req.query,
-        params: req.params,
-      }, {
-        abortEarly: false,
-      });
+      const validated = await schema.validate(
+        {
+          body: req.body,
+          query: req.query,
+          params: req.params,
+        },
+        {
+          abortEarly: false,
+          stripUnknown: true,
+        },
+      );
+
+      if (validated.body !== undefined) {
+        req.body = validated.body;
+      }
+      if (validated.query !== undefined) {
+        req.query = validated.query;
+      }
+      if (validated.params !== undefined) {
+        req.params = validated.params;
+      }
+
       return next();
     } catch (e) {
-      const errorArray = e.inner.map((item) => {
-        const errorObj: errorObj = {
-          message: item.message,
-          path: item.path.split('.', 1).toString(),
-          filed: item.path.split('.', 2).slice(1).toString(),
-        };
-        return errorObj;
-      });
-      return res.status(500).json({ messages: errorArray });
+      if (e instanceof ValidationError) {
+        const errorArray: ValidationErrorItem[] = (e.inner.length ? e.inner : [e]).map((item) => {
+          const rawPath = item.path ?? '';
+          const parts = rawPath.split('.');
+          return {
+            message: item.message,
+            path: parts[0] ?? '',
+            field: parts.slice(1).join('.'),
+          };
+        });
+
+        return res.status(400).json({
+          message: errorArray[0]?.message ?? 'Validation error',
+          messages: errorArray,
+        });
+      }
+      return next(e);
     }
   };
 };

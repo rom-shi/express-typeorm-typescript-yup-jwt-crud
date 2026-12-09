@@ -1,55 +1,55 @@
 import { Handler, Request } from 'express';
 import { userBase } from '../../db';
-import * as fs from 'node:fs';
-import { v4 as uuidv4 } from 'uuid';
+import { deleteStoredFile, saveBase64Avatar } from '../../utils/fileStorage';
 import generateError from '../../utils/generateError';
+import { toUserDto } from '../../utils/userMapper';
 
+type UploadPhotoBody = {
+  file: string;
+};
 
-
-type ExtendedRequest = Request<unknown, unknown, {
-  file?: string;
-}>
-
-const uploadPhoto: Handler = async (req: ExtendedRequest, res, next) => {
+const uploadPhoto: Handler = async (
+  req: Request<unknown, unknown, UploadPhotoBody>,
+  res,
+  next,
+) => {
   try {
-    const {
-      file,
-    } = req.body;
-
-    if (typeof (file) !== 'string') {
-      throw generateError('Ti pihaech kakuyto dich', 400);
+    if (!req.user) {
+      throw generateError('Authentication required', 401);
     }
 
-    console.log('TypeOF >> ', typeof (file));
+    const { file } = req.body;
+    if (typeof file !== 'string' || !file.trim()) {
+      throw generateError('Image data URL is required', 400);
+    }
 
-    const payload = file.split(',')[1];
+    const currentUser = await userBase.findOne({ where: { id: req.user.id } });
+    if (!currentUser) {
+      throw generateError('User not found', 404);
+    }
 
-    const extension = file.split(';')[0].split('/')[1];
-    const fileName = uuidv4();
+    const newFileName = await saveBase64Avatar(file);
 
-    const fullName = `${fileName}.${extension}`
-
-
-    await fs.promises.writeFile(`src/public/${fullName}`, payload, 'base64');
-
-    await userBase.update(req.user.id, {
-      photo: fullName,
+    await userBase.update(currentUser.id, {
+      photo: newFileName,
     });
-    console.log(fullName);
 
-    const refreshedUser = await userBase.findOne({ where: { id: req.user.id } });
-    delete refreshedUser.password;
-    delete refreshedUser.createdAt;
-    delete refreshedUser.updatedAt;
-
-    console.log(refreshedUser);
-
-    res.status(200).json({ user: refreshedUser });
-  } catch (e) {
-    if (!e.text) {
-      e.text = 'Error  uploadPhoto service';
+    if (currentUser.photo) {
+      await deleteStoredFile(currentUser.photo);
     }
-    next(e);
+
+    const refreshedUser = await userBase.findOne({ where: { id: currentUser.id } });
+    if (!refreshedUser) {
+      throw generateError('User not found', 404);
+    }
+
+    return res.status(200).json({ user: toUserDto(refreshedUser) });
+  } catch (e) {
+    const err = e as Error & { text?: string };
+    if (!err.text) {
+      err.text = 'Error in uploadPhoto service';
+    }
+    return next(err);
   }
 };
 

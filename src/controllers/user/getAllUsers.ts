@@ -1,38 +1,34 @@
-// need delete
-
-
-
 import { Handler } from 'express';
 import { userBase } from '../../db';
+import { toUserDto } from '../../utils/userMapper';
 
-const getAllUser: Handler = async (req, res, next) => {
+const getAllUsers: Handler = async (req, res, next) => {
   try {
-    const query = req.query;
-    const { id, firstName } = req.query;
+    const id = req.query.id ? Number(req.query.id) : undefined;
+    const name = typeof req.query.name === 'string' ? req.query.name.trim() : undefined;
+    const email = typeof req.query.email === 'string' ? req.query.email.trim() : undefined;
 
-    if (!query) {
-      const users = await userBase.find();
-      res.status(200).json(users);
+    const qb = userBase.createQueryBuilder('user').orderBy('user.id', 'ASC');
+
+    if (id && !Number.isNaN(id)) {
+      qb.andWhere('user.id = :id', { id });
+    }
+    if (name) {
+      qb.andWhere('user.name ILIKE :name', { name: `%${name}%` });
+    }
+    if (email) {
+      qb.andWhere('user.email ILIKE :email', { email: `%${email}%` });
     }
 
-    if (id || firstName) {
-      const user = await userBase
-        .createQueryBuilder('user')
-        .where('user.id = :id OR user.firstName = :firstName', { id, firstName })
-        .getOneOrFail();
-
-      delete user.password;
-
-      res.status(200).json(user);
-    }
-
-    res.status(200).json(await userBase.find());
+    const users = await qb.getMany();
+    return res.status(200).json(users.map(toUserDto));
   } catch (e) {
-    if (!e.text) {
-      e.text = 'Error  getAllUser service';
+    const err = e as Error & { text?: string };
+    if (!err.text) {
+      err.text = 'Error in getAllUsers service';
     }
-    next(e);
+    return next(err);
   }
 };
 
-export default getAllUser;
+export default getAllUsers;
