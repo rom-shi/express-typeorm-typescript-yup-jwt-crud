@@ -1,12 +1,20 @@
+import fs from 'fs';
 import dotenv from 'dotenv';
 import path from 'path';
 
 const rootDir = path.resolve(__dirname, '..');
 
-// 1. Load fallback defaults first, then override with local .env if present.
-// Real environment variables (process.env) always take top precedence.
-const defaultEnv = dotenv.config({ path: path.join(rootDir, 'default.env') }).parsed ?? {};
-const localEnv = dotenv.config({ path: path.join(rootDir, '.env') }).parsed ?? {};
+const parseEnvFile = (filePath: string): Record<string, string> => {
+  if (!fs.existsSync(filePath)) {
+    return {};
+  }
+  return dotenv.parse(fs.readFileSync(filePath));
+};
+
+// 1. Read fallback defaults and local .env without polluting process.env.
+// Priority: real runtime process.env > .env > default.env
+const defaultEnv = parseEnvFile(path.join(rootDir, 'default.env'));
+const localEnv = parseEnvFile(path.join(rootDir, '.env'));
 
 const getExplicitEnv = (key: string): string | undefined => {
   const runtimeVal = process.env[key];
@@ -31,6 +39,9 @@ const getEnv = (key: string, fallback = ''): string => {
 };
 
 const nodeEnv = getEnv('NODE_ENV', 'development');
+if (!process.env.NODE_ENV) {
+  process.env.NODE_ENV = nodeEnv;
+}
 const isProduction = nodeEnv === 'production';
 const port = Number(getEnv('PORT', '5000')) || 5000;
 
