@@ -9,6 +9,7 @@ import {
 } from '../controllers/user/favorites';
 import getAllUsers from '../controllers/user/getAllUsers';
 import getUser from '../controllers/user/getUser';
+import promoteToAdmin from '../controllers/user/promoteToAdmin';
 import removeUser from '../controllers/user/removeUser';
 import uploadPhoto from '../controllers/user/uploadPhoto';
 import logoutUser from '../controllers/auth/logoutUser';
@@ -41,6 +42,7 @@ userRoutes.get('/me', verifyAccess, getUser);
 userRoutes.put('/edit', verifyAccess, validate(editUserSchema), editUser);
 userRoutes.patch('/', verifyAccess, validate(editUserSchema), editUser);
 userRoutes.put('/password', verifyAccess, validate(changePasswordSchema), changePassword);
+userRoutes.post('/promote-admin', verifyAccess, promoteToAdmin);
 
 // Profile photo upload & removal
 userRoutes.put('/uploadphoto', verifyAccess, validate(uploadPhotoSchema), uploadPhoto);
